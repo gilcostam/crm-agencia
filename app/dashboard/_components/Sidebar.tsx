@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
+import PushToggle from "./PushToggle";
 
 const NAV_ITEMS = [
   { href: "/dashboard/fila", label: "Fila do Dia", icon: FilaIcon },
@@ -176,6 +177,7 @@ export default function Sidebar() {
       </nav>
 
       <div className="border-t border-neutral-200 px-2 py-3">
+        <PushToggle />
         <button
           onClick={handleLogout}
           className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900"

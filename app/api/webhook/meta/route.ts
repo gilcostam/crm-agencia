@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
 import { triggerWhatsappSequence } from "@/lib/whatsapp-automation";
+import { notifyNewLead } from "@/lib/push";
 
 /**
  * GET: handshake de verificação do webhook (Meta chama isso uma vez,
@@ -214,6 +215,12 @@ export async function POST(request: NextRequest) {
       // com telefone. Nunca deve derrubar a resposta 200 para o Meta — por
       // isso o try/catch extra, além do próprio contrato "nunca lança" de
       // triggerWhatsappSequence.
+      // Aviso push no celular: só lead genuinamente novo (não reentrega do
+      // webhook), com ou sem telefone. Best-effort, nunca lança.
+      if (isNewLead) {
+        await notifyNewLead(supabase, { ...upsertedLead, source: "meta_ads" });
+      }
+
       if (isNewLead && upsertedLead?.phone) {
         try {
           await triggerWhatsappSequence(supabase, upsertedLead, "auto_meta_ads");

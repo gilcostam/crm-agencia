@@ -351,3 +351,19 @@ alter table public.leads
 alter table public.leads
   add column if not exists remarketing_stage text
     check (remarketing_stage in ('mensagem_1', 'mensagem_2', 'mensagem_3'));
+
+-- Dispositivos (celular/computador) que ativaram os avisos push de "novo
+-- lead chegou" (ver lib/push.ts, app/api/push/subscribe/route.ts e
+-- public/sw.js). Uma linha por navegador/aparelho inscrito; `endpoint` é a
+-- identidade única da inscrição. Linhas mortas (aparelho desinstalou o app
+-- ou revogou a permissão) são apagadas sozinhas quando o envio retorna
+-- 404/410. Só o servidor (service_role) acessa — sem policies de propósito.
+create table if not exists public.push_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  endpoint text not null unique,
+  p256dh text not null,
+  auth text not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.push_subscriptions enable row level security;

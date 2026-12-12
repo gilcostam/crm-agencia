@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
 import { triggerWhatsappSequence } from "@/lib/whatsapp-automation";
+import { notifyNewLead } from "@/lib/push";
 
 /**
  * Sincronização em tempo real com o board de prospecção no Trello.
@@ -238,6 +239,9 @@ export async function POST(request: NextRequest) {
         type: "created",
         message: `Lead criado via sincronização em tempo real com o Trello (lista "${listName}").`,
       });
+
+      // Aviso push no celular (best-effort, nunca lança, ver lib/push.ts).
+      await notifyNewLead(supabase, { ...inserted, source: "trello" });
 
       // Disparo automático da sequência de WhatsApp: só para leads
       // genuinamente novos (não reentregas do webhook do Trello para um
