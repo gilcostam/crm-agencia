@@ -1828,6 +1828,38 @@ export default function DashboardClient({
     >
   >({});
 
+  // Leads do formulário novo do Meta chegam sem categoria (o formulário não
+  // pergunta a especialidade). O card então mostra um campo para digitar a
+  // categoria, que é gravada no lead e já dispara a busca de concorrentes.
+  const [categoryDrafts, setCategoryDrafts] = useState<Record<string, string>>({});
+
+  async function saveCategoryAndSearch(lead: Lead) {
+    const category = (categoryDrafts[lead.id] ?? "").trim();
+    if (!category) return;
+    const res = await fetch(`/api/leads/${lead.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ category }),
+    });
+    if (!res.ok) {
+      setCompetitorPanels((prev) => ({
+        ...prev,
+        [lead.id]: {
+          searching: false,
+          error: "Não foi possível salvar a categoria. Tente de novo.",
+          topName: null,
+          topRating: null,
+          hasProfile: null,
+          profileNote: null,
+          siteNote: null,
+        },
+      }));
+      return;
+    }
+    setLeads((prev) => prev.map((l) => (l.id === lead.id ? { ...l, category } : l)));
+    await searchCompetitorsForLead({ ...lead, category });
+  }
+
   async function searchCompetitorsForLead(lead: Lead) {
     setCompetitorPanels((prev) => ({
       ...prev,
@@ -2019,6 +2051,34 @@ export default function DashboardClient({
           <p className="mt-1 truncate text-[10px] font-medium text-indigo-700">
             ➜ Próxima msg: {nextMessage}
           </p>
+        )}
+        {lead.status === "novo_lead" && !lead.category && lead.city && (
+          <div className="mt-1.5 border-t border-neutral-200 pt-1.5" onClick={(e) => e.stopPropagation()}>
+            <p className="text-[10px] text-neutral-500">Sem categoria. Digite para buscar concorrentes:</p>
+            <div className="mt-0.5 flex gap-1">
+              <input
+                type="text"
+                value={categoryDrafts[lead.id] ?? ""}
+                onChange={(e) => setCategoryDrafts((prev) => ({ ...prev, [lead.id]: e.target.value }))}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") saveCategoryAndSearch(lead);
+                }}
+                placeholder="ex.: dentista, estética"
+                className="min-w-0 flex-1 rounded border border-neutral-300 px-1.5 py-0.5 text-[11px]"
+              />
+              <button
+                type="button"
+                onClick={() => saveCategoryAndSearch(lead)}
+                disabled={!(categoryDrafts[lead.id] ?? "").trim() || competitorPanels[lead.id]?.searching}
+                className="rounded bg-sky-700 px-1.5 py-0.5 text-[10px] font-medium text-white disabled:opacity-40"
+              >
+                {competitorPanels[lead.id]?.searching ? "Buscando..." : "Buscar"}
+              </button>
+            </div>
+            {competitorPanels[lead.id]?.error && (
+              <p className="mt-0.5 text-[10px] text-amber-700">{competitorPanels[lead.id]?.error}</p>
+            )}
+          </div>
         )}
         {lead.status === "novo_lead" && lead.category && lead.city && (
           <div className="mt-1.5 border-t border-neutral-200 pt-1.5">
