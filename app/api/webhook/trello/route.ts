@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
 import { triggerWhatsappSequence } from "@/lib/whatsapp-automation";
 import { notifyNewLead } from "@/lib/push";
+import { parseInstagramHandle } from "@/lib/instagram";
+import { inferCategory } from "@/lib/infer-category";
 
 /**
  * Sincronização em tempo real com o board de prospecção no Trello.
@@ -173,14 +175,31 @@ export async function POST(request: NextRequest) {
 
   const descFields = parseDescFields(card.desc ?? "");
 
+  // Respostas de múltipla escolha chegam do formulário com "_" no lugar dos
+  // espaços ("de_r$500_a_r$1.000"): troca de volta pra ficar legível.
+  const humanize = (v: string) => v.replace(/_/g, " ").replace(/\s+/g, " ").trim();
+
+  /* O Meta tem mais de um formulário no ar, e cada um vira um card com
+   * rótulos diferentes. O formulário antigo traz Specialty, Has Google My
+   * Business? e Biggest Challenge; o de dezembro/2026 (ID 1175999428262807)
+   * traz Papel na clínica, Valor consulta/procedimento, Investimento em
+   * marketing/mês, Quando quer começar, Link Google/Instagram e E-mail, e
+   * deixa os três antigos vazios. Antes, só os antigos eram lidos, então o
+   * lead do formulário novo chegava sem nenhuma resposta no CRM. Agora cada
+   * resposta presente vai pras notas, seja de qual formulário for. */
   const notesParts: string[] = [];
-  if (descFields["company"]) notesParts.push(`Empresa/Clínica: ${descFields["company"]}`);
-  if (descFields["has google my business?"]) {
-    notesParts.push(`Google Meu Negócio: ${descFields["has google my business?"]}`);
-  }
-  if (descFields["biggest challenge"]) {
-    notesParts.push(`Maior desafio: ${descFields["biggest challenge"]}`);
-  }
+  const addNote = (label: string, key: string, humanizeValue = true) => {
+    const value = descFields[key];
+    if (value) notesParts.push(`${label}: ${humanizeValue ? humanize(value) : value}`);
+  };
+  addNote("Empresa/Clínica", "company", false);
+  addNote("Papel na clínica", "papel na clínica");
+  addNote("Valor da consulta/procedimento", "valor consulta/procedimento");
+  addNote("Investimento em marketing/mês", "investimento em marketing/mês");
+  addNote("Quando quer começar", "quando quer começar");
+  addNote("Link Google/Instagram", "link google/instagram", false);
+  addNote("Google Meu Negócio", "has google my business?");
+  addNote("Maior desafio", "biggest challenge");
   notesParts.push(`Lista original no Trello: ${listName}`);
 
   const externalKey = `trello:${card.id}`;
@@ -188,16 +207,46 @@ export async function POST(request: NextRequest) {
 
   const { data: existing } = await supabase
     .from("leads")
-    .select("id, status")
+    .select("id, status, category")
     .eq("external_key", externalKey)
     .maybeSingle();
+
+  // E-mail e Instagram só entram na linha quando o card traz o dado: o update
+  // abaixo grava a linha inteira, e um card sem esses campos não pode apagar
+  // o que já foi preenchido à mão no CRM.
+  const cardEmail = descFields["e-mail"]?.trim();
+  const linkRaw = descFields["link google/instagram"]?.trim() ?? "";
+  // Só trata como Instagram o que tem cara de Instagram ("@perfil" ou
+  // instagram.com): um link do Google Maps ou o site da clínica não é perfil.
+  const cardInstagram =
+    linkRaw.startsWith("@") || /instagram\.com/i.test(linkRaw) ? parseInstagramHandle(linkRaw) : null;
+
+  // Categoria: o formulário antigo traz a especialidade; o novo não pergunta.
+  // Nesse caso tenta um palpite pelo nome da empresa/lead/Instagram, e nunca
+  // sobrescreve o que já está no lead (digitado à mão no CRM), porque o
+  // update abaixo grava a linha inteira a cada evento do card.
+  const specialty = descFields["specialty"]?.trim();
+  const guessedCategory = specialty
+    ? null
+    : inferCategory(descFields["company"], descFields["name"] ?? card.name, linkRaw);
+  const categoryField: { category?: string | null } = specialty
+    ? { category: specialty }
+    : existing?.category
+      ? {}
+      : guessedCategory
+        ? { category: guessedCategory }
+        : existing
+          ? {}
+          : { category: null };
 
   const row = {
     external_key: externalKey,
     full_name: descFields["name"] || card.name || null,
     phone: descFields["phone"] || null,
     city: descFields["city"] || null,
-    category: descFields["specialty"] || null,
+    ...categoryField,
+    ...(cardEmail && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cardEmail) ? { email: cardEmail } : {}),
+    ...(cardInstagram ? { instagram: cardInstagram } : {}),
     status,
     source: "trello",
     notes: notesParts.join("\n") || null,
