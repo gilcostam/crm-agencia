@@ -11,6 +11,7 @@ import {
 } from "@/lib/types";
 import { syncLeadStatusToTrello } from "@/lib/trello";
 import { NOTA_MENSAGEM_PREPARADA } from "@/lib/whatsapp-templates";
+import { NOTAS_CONTATO_EXTRA, isPlausibleEmail } from "@/lib/outreach-templates";
 import {
   buildStatusChangeUpdate,
   FOLLOWUP_INTERVAL_HOURS,
@@ -62,6 +63,7 @@ export async function PATCH(
     next_followup,
     city,
     category,
+    email,
     source,
     outreach_language,
     remarketing_stage,
@@ -75,6 +77,7 @@ export async function PATCH(
     next_followup?: string | null;
     city?: string | null;
     category?: string | null;
+    email?: string | null;
     source?: string;
     outreach_language?: "en" | "pt" | null;
     remarketing_stage?: RemarketingStage | null;
@@ -92,6 +95,7 @@ export async function PATCH(
     next_followup?: string | null;
     city?: string | null;
     category?: string | null;
+    email?: string | null;
     source?: string;
     status_dates?: Partial<Record<LeadStatus, string>>;
     outreach_language?: "en" | "pt" | null;
@@ -142,6 +146,16 @@ export async function PATCH(
 
   if (city !== undefined) update.city = city?.trim() || null;
   if (category !== undefined) update.category = category?.trim() || null;
+
+  if (email !== undefined) {
+    // E-mail descoberto na pesquisa do lead (a janela de e-mail dos leads dos
+    // EUA salva por aqui). Vazio limpa o campo; texto sem cara de e-mail é erro.
+    const clean = typeof email === "string" ? email.trim() : "";
+    if (clean && !isPlausibleEmail(clean)) {
+      return NextResponse.json({ error: "email inválido" }, { status: 400 });
+    }
+    update.email = clean || null;
+  }
 
   if (outreach_language !== undefined) {
     if (outreach_language !== null && outreach_language !== "en" && outreach_language !== "pt") {
@@ -221,7 +235,12 @@ export async function PATCH(
       .from("lead_events")
       .select("id")
       .eq("lead_id", id)
-      .or(`type.eq.whatsapp_sent,message.ilike.*${NOTA_MENSAGEM_PREPARADA}*`)
+      .or(
+        [
+          "type.eq.whatsapp_sent",
+          ...[NOTA_MENSAGEM_PREPARADA, ...NOTAS_CONTATO_EXTRA].map((nota) => `message.ilike.*${nota}*`),
+        ].join(",")
+      )
       .limit(1);
     houveMensagem = (toques?.length ?? 0) > 0;
   }

@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Lead } from "@/lib/types";
 import { sanitizePhone } from "@/lib/phone";
 import { sanitizeInternationalPhone } from "@/lib/international-phone";
+import type { OutreachChannel } from "@/lib/outreach-templates";
+import OutreachModal from "./OutreachModal";
 import {
   EDITABLE_EXTRA_KEYS,
   WhatsappLanguage,
@@ -127,6 +129,9 @@ export default function WhatsAppComposerModal({
       // sessão, só não vai lembrar da escolha da próxima vez que abrir.
     });
   }
+
+  // Janela de SMS/e-mail (OutreachModal), só aberta pelos leads "internacional".
+  const [outreachChannel, setOutreachChannel] = useState<OutreachChannel | null>(null);
 
   const [consultor, setConsultor] = useState("");
   const [extraValues, setExtraValues] = useState<Record<string, string>>({});
@@ -750,6 +755,26 @@ export default function WhatsAppComposerModal({
           >
             {copied ? "Copiado!" : "Copiar"}
           </button>
+          {/* Nos EUA quase ninguém usa WhatsApp: SMS e e-mail são o caminho
+              (ver lib/outreach-templates.ts). Só pro canal internacional. */}
+          {channel === "internacional" && (
+            <>
+              <button
+                type="button"
+                onClick={() => setOutreachChannel("sms")}
+                className="inline-flex items-center gap-1 rounded-md bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-700"
+              >
+                SMS
+              </button>
+              <button
+                type="button"
+                onClick={() => setOutreachChannel("email")}
+                className="inline-flex items-center gap-1 rounded-md bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-700"
+              >
+                E-mail
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -778,6 +803,19 @@ export default function WhatsAppComposerModal({
           mensagem.
         </p>
       </div>
+      {outreachChannel && (
+        // O wrapper segura o clique: sem ele, fechar a janela de SMS/e-mail
+        // clicando no fundo também fecharia este composer (o evento sobe pela
+        // árvore do React mesmo a janela sendo `fixed`).
+        <div onClick={(e) => e.stopPropagation()}>
+          <OutreachModal
+            lead={lead}
+            channel={outreachChannel}
+            onClose={() => setOutreachChannel(null)}
+            onLogged={onLogged}
+          />
+        </div>
+      )}
     </div>
   );
 }
