@@ -27,7 +27,7 @@ export type OutreachStep = "primeiro" | "segundo" | "ultimo";
 /** A observação do 1º toque. É o que a pessoa conferiu no perfil/site do lead
  * antes de enviar (passo de pesquisa do plano), então só escolha uma que seja
  * verdadeira pra esse lead. */
-export type OutreachHook = "sem_site" | "site_social" | "site_fraco" | "generico";
+export type OutreachHook = "fato_verificado" | "sem_site" | "site_social" | "site_fraco" | "generico";
 
 /** Notas gravadas na timeline do lead. Exportadas porque a travessa de perda
  * sem contato (app/api/leads/[id]/route.ts) procura por elas pra saber que
@@ -44,6 +44,7 @@ export const OUTREACH_STEP_LABELS: Record<OutreachStep, string> = {
 };
 
 export const OUTREACH_HOOK_LABELS: Record<OutreachHook, string> = {
+  fato_verificado: "Fato verificado da planilha (o que você conferiu no perfil)",
   sem_site: "Botão Website do perfil está vazio",
   site_social: "Botão Website abre Facebook, Wix, Linktree ou Canva",
   site_fraco: "Site existe mas é fraco para a busca local",
@@ -64,6 +65,9 @@ export interface OutreachVars {
   categoria: string;
   /** Número de avaliações no Google, só dígitos. Vazio = frase sem número. */
   avaliacoes: string;
+  /** Fato conferido no perfil do lead, já no idioma da mensagem (vem da coluna
+   * "Fato verificado" da planilha). Só usado pela observação "fato_verificado". */
+  fato?: string;
   consultor: string;
   /** Endereço postal físico (CAN-SPAM), só usado no rodapé do e-mail. */
   endereco: string;
@@ -89,11 +93,18 @@ function hookSentences(
   v: OutreachVars,
   language: OutreachLanguage
 ): { short: string; full: string } {
+  // Sem o fato verificado (lead que não veio da planilha, ou sem falha técnica
+  // confirmada) a observação cai na genérica em vez de sair com a frase vazia.
+  if (hook === "fato_verificado" && !v.fato?.trim()) hook = "generico";
   const n = v.avaliacoes.trim();
   const q = buscaTexto(v);
   if (language === "pt") {
     const base = n ? `Percebi que ${v.negocio} tem ${n} avaliações no Google, mas ` : "Percebi que ";
     switch (hook) {
+      case "fato_verificado": {
+        const frase = `Percebi que ${(v.fato ?? "").trim().replace(/[.\s]+$/, "")}.`;
+        return { short: frase, full: frase };
+      }
       case "sem_site": {
         const fato = "o botão Site do perfil no Google está vazio";
         return {
@@ -127,6 +138,10 @@ function hookSentences(
 
   const base = n ? `I noticed ${v.negocio} has ${n} Google reviews, but ` : "I noticed ";
   switch (hook) {
+    case "fato_verificado": {
+      const sentence = `I noticed that ${(v.fato ?? "").trim().replace(/[.\s]+$/, "")}.`;
+      return { short: sentence, full: sentence };
+    }
     case "sem_site": {
       const fact = "the Website button on your Google profile is empty";
       return {
@@ -251,4 +266,39 @@ export function smsSegments(text: string): { chars: number; segments: number; un
  * especificação inteira. */
 export function isPlausibleEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value.trim());
+}
+
+/** O que a planilha de prospecção (lote EUA) já trouxe sobre o lead. O CRM
+ * guarda a linha original em raw_payload.csv_row; os cabeçalhos são
+ * comparados sem acento, caixa ou BOM, e por prefixo ("Nivel (A site...)"). */
+export interface LeadSheetData {
+  avaliacoes: string;
+  fatoEn: string;
+  fatoPt: string;
+  nivel: string;
+}
+
+function normKey(k: string): string {
+  return k
+    .replace(/^\uFEFF/, "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+}
+
+export function readLeadSheetData(rawPayload: unknown): LeadSheetData {
+  const empty: LeadSheetData = { avaliacoes: "", fatoEn: "", fatoPt: "", nivel: "" };
+  const row = (rawPayload as { csv_row?: Record<string, unknown> } | null)?.csv_row;
+  if (!row || typeof row !== "object") return empty;
+  const entries = Object.entries(row).map(([k, v]) => [normKey(k), typeof v === "string" ? v.trim() : ""] as const);
+  const find = (prefix: string) => entries.find(([k]) => k.startsWith(prefix))?.[1] ?? "";
+  // "(sem falha técnica verificada) ..." marca lead sem fato usável.
+  const fato = (v: string) => (v.startsWith("(") ? "" : v);
+  return {
+    avaliacoes: find("avaliacoes").replace(/\D/g, ""),
+    fatoEn: fato(find("fato verificado (en)")),
+    fatoPt: fato(find("fato verificado (pt)")),
+    nivel: find("nivel").slice(0, 1).toUpperCase(),
+  };
 }

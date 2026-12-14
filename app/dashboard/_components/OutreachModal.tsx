@@ -14,6 +14,7 @@ import {
   OutreachStep,
   buildOutreachMessage,
   isPlausibleEmail,
+  readLeadSheetData,
   smsSegments,
 } from "@/lib/outreach-templates";
 
@@ -45,9 +46,19 @@ export default function OutreachModal({
 
   const [language, setLanguage] = useState<OutreachLanguage>(lead.outreach_language === "pt" ? "pt" : "en");
   const [step, setStep] = useState<OutreachStep>("primeiro");
-  const [hook, setHook] = useState<OutreachHook>("sem_site");
+  // Dados que a planilha de prospecção já trouxe (avaliações, fato conferido, nível).
+  const sheet = useMemo(() => readLeadSheetData(lead.raw_payload), [lead.raw_payload]);
+  const [hook, setHook] = useState<OutreachHook>(() =>
+    sheet.fatoEn || sheet.fatoPt
+      ? "fato_verificado"
+      : sheet.nivel === "B"
+      ? "sem_site"
+      : sheet.nivel === "C"
+      ? "site_fraco"
+      : "generico"
+  );
   const [contato, setContato] = useState("");
-  const [avaliacoes, setAvaliacoes] = useState("");
+  const [avaliacoes, setAvaliacoes] = useState(sheet.avaliacoes);
   const [consultor, setConsultor] = useState("");
   const [endereco, setEndereco] = useState("");
   const [emailRemetente, setEmailRemetente] = useState("");
@@ -100,11 +111,12 @@ export default function OutreachModal({
         cidade: lead.city?.trim() ?? "",
         categoria: lead.category?.trim() ?? "",
         avaliacoes: avaliacoes.replace(/\D/g, ""),
+        fato: language === "pt" ? sheet.fatoPt || sheet.fatoEn : sheet.fatoEn || sheet.fatoPt,
         consultor: consultor.trim(),
         endereco,
         emailRemetente,
       }),
-    [channel, step, hook, language, contato, avaliacoes, consultor, endereco, emailRemetente, lead.full_name, lead.city, lead.category]
+    [channel, step, hook, language, sheet, contato, avaliacoes, consultor, endereco, emailRemetente, lead.full_name, lead.city, lead.category]
   );
 
   const body = bodyEdited ?? generated.body;
