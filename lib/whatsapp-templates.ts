@@ -1394,7 +1394,13 @@ export function getTemplatesForChannel(channel: WhatsappChannel): WhatsappTempla
     // evita que "Mensagem em branco" apareça como 1ª opção no seletor.
     const channelTemplates = WHATSAPP_TEMPLATES.filter((t) => t.channel === channel);
     const blank = WHATSAPP_TEMPLATES.find((t) => t.id === "personalizada");
-    return blank ? [...channelTemplates, blank] : channelTemplates;
+    // O convite com horários da agenda também vale pro Instagram e pro
+    // remarketing (é onde estão os leads que respondem e precisam de reunião).
+    // Fica de fora do internacional: os horários são de Brasília (ver
+    // lib/agenda.ts) e a mensagem é em português.
+    const convite =
+      channel !== "internacional" ? WHATSAPP_TEMPLATES.find((t) => t.id === "convite_reuniao") : undefined;
+    return [...channelTemplates, ...(convite ? [convite] : []), ...(blank ? [blank] : [])];
   }
   return WHATSAPP_TEMPLATES.filter((t) => t.channel === channel || t.channel === "ambos");
 }
