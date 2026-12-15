@@ -105,6 +105,11 @@ export interface WhatsappTemplateVars {
    * "remarketing"; quando vazio, o template troca por "me chama aqui mesmo"
    * em vez de deixar um link vazio na mensagem. */
   link_agenda?: string | null;
+  /** Dois horários livres já escritos ("hoje às 15h30 ou amanhã às 10h"),
+   * vindos do botão "Sugerir da agenda" do composer (ver lib/agenda.ts).
+   * Quando vazio, o modelo de convite cai numa pergunta aberta de horário em
+   * vez de deixar a frase quebrada. */
+  horarios?: string | null;
 }
 
 type VarKey = keyof WhatsappTemplateVars;
@@ -126,6 +131,7 @@ const FIELD_LABELS: Record<VarKey, string> = {
   nota_perfil: "observação sobre o perfil do Instagram",
   caso_real: "caso de sucesso real (resultado verificado)",
   link_agenda: "link de agendamento (opcional)",
+  horarios: "horários livres para o convite",
 };
 
 /** Vars usadas só como bandeira de presença/ausência (`tem_perfil`,
@@ -133,7 +139,7 @@ const FIELD_LABELS: Record<VarKey, string> = {
  * válido e esperado (ex.: lead realmente não tem site) e não deve disparar
  * o aviso de "faltou preencher" do composer, por isso ficam de fora do
  * cálculo de `missing` em `renderWhatsappTemplate`. */
-const SILENT_FLAG_KEYS = new Set<VarKey>(["tem_perfil", "tem_site", "reuniao_hoje"]);
+const SILENT_FLAG_KEYS = new Set<VarKey>(["tem_perfil", "tem_site", "reuniao_hoje", "horarios"]);
 
 export function fieldLabel(field: string): string {
   return FIELD_LABELS[field as VarKey] ?? field;
@@ -152,6 +158,7 @@ export const EDITABLE_EXTRA_KEYS: VarKey[] = [
   "nota_perfil",
   "caso_real",
   "link_agenda",
+  "horarios",
 ];
 
 /** Testa se um template usa determinado placeholder (simples ou em seção),
@@ -328,6 +335,24 @@ const RETOMADA_REUNIAO_BLOCKS: string[] = [
   `Voltei no levantamento{{#categoria}} de {{categoria}}{{/categoria}}{{#cidade}} em {{cidade}}{{/cidade}} esta semana e ele não está mais igual: posição no Google muda de mês pra mês, e nesse meio tempo mudou.{{#concorrente}} Quem aparece na frente hoje: {{concorrente}}.{{/concorrente}}`,
   `Deixa eu te fazer uma pergunta rápida: de todo mundo que te procurou nos últimos dois meses, você consegue dizer quantos chegaram pelo Google?`,
   `Pergunto porque é esse número que eu abro na tela em 20 minutos. Prefere começo da manhã ou fim da tarde? Te confirmo o horário hoje mesmo.${SIGNATURE}`,
+];
+
+/**
+ * Convite para a reunião de 30 minutos (ver `convite_reuniao`).
+ *
+ * Segue a regra da abordagem por formulário: o diagnóstico é o motivo da
+ * reunião, então a mensagem NÃO entrega o diagnóstico, explica como a call
+ * funciona (tela compartilhada, buscas ao vivo, o que dá pra fazer e quanto
+ * custa na mesma conversa, sem segunda reunião) e fecha com DOIS horários
+ * reais. Uma pergunta por bloco: a pergunta do horário é a única.
+ *
+ * `horarios` vem do botão "Sugerir da agenda" do composer. Sem ele, o último
+ * bloco vira uma pergunta aberta, em vez de inventar um horário.
+ */
+const CONVITE_REUNIAO_BLOCKS: string[] = [
+  `{{#primeiro_nome}}{{primeiro_nome}}, {{/primeiro_nome}}o jeito mais claro de te mostrar é ao vivo: eu compartilho a tela e faço as buscas{{#categoria}} de {{categoria}}{{/categoria}}{{#cidade}} em {{cidade}}{{/cidade}} na sua frente, no Google e no ChatGPT, pra você ver o que o cliente vê hoje.`,
+  `São 30 minutos. Eu mostro onde você aparece e onde não aparece, o que dá pra fazer e quanto custa, então você não precisa de uma segunda conversa.`,
+  `{{#horarios}}Consigo {{horarios}}. Qual encaixa melhor pra você?{{/horarios}}{{^horarios}}Qual horário você tem livre hoje ou amanhã, por uns 30 minutos?{{/horarios}}${SIGNATURE}`,
 ];
 
 /**
@@ -926,6 +951,16 @@ Separei um resumo rápido mostrando exatamente onde vocês estão perdendo espa�
   // então toda citação usa dois pontos, como já faz DIAGNOSTICO_IA_BLOCKS.
   // "Quem aparece na frente hoje é <lista>" sai com erro de concordância na
   // cara do lead sempre que a busca encontra mais de um.
+  {
+    id: "convite_reuniao",
+    label: "Convite para a reunião (horários da agenda)",
+    description:
+      "Convite de 30 minutos com tela compartilhada, sem entregar o diagnóstico antes. Use o botão 'Sugerir da agenda' para preencher dois horários livres de verdade (um deles o mais cedo possível, outro em outro dia). Sem horários, o último bloco vira uma pergunta aberta.",
+    appliesTo: [],
+    channel: "ambos",
+    text: CONVITE_REUNIAO_BLOCKS.join("\n\n"),
+    blocks: CONVITE_REUNIAO_BLOCKS,
+  },
   {
     id: "retomada_reuniao_perdida",
     label: "Retomada: reunião que não aconteceu",
@@ -1752,5 +1787,8 @@ export function buildTemplateVars(
     tem_site: extras.tem_site?.trim() || null,
     nota_perfil: extras.nota_perfil?.trim() || null,
     reuniao_hoje: extras.reuniao_hoje?.trim() || null,
+    horarios: extras.horarios?.trim() || null,
+    caso_real: extras.caso_real?.trim() || null,
+    link_agenda: extras.link_agenda?.trim() || null,
   };
 }

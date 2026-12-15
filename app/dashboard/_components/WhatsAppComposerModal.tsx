@@ -6,6 +6,7 @@ import { sanitizePhone } from "@/lib/phone";
 import { sanitizeInternationalPhone } from "@/lib/international-phone";
 import type { OutreachChannel } from "@/lib/outreach-templates";
 import OutreachModal from "./OutreachModal";
+import { joinInvite } from "@/lib/agenda-format";
 import {
   EDITABLE_EXTRA_KEYS,
   WhatsappLanguage,
@@ -162,6 +163,14 @@ export default function WhatsAppComposerModal({
   const [assistantStep, setAssistantStep] = useState(0);
   const [assistantCountdown, setAssistantCountdown] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
+  // Horários livres para o convite (botão "Sugerir da agenda", ver
+  // lib/agenda.ts e /api/agenda/horarios). `agendaSelected` guarda no máximo
+  // dois horários (ISO), e o texto vai pro campo `horarios` do modelo.
+  const [agendaLoading, setAgendaLoading] = useState(false);
+  const [agendaError, setAgendaError] = useState<string | null>(null);
+  const [agendaSlots, setAgendaSlots] = useState<Array<{ iso: string; label: string }>>([]);
+  const [agendaSelected, setAgendaSelected] = useState<string[]>([]);
+  const [agendaWarnings, setAgendaWarnings] = useState<string[]>([]);
   const [copiedBlock, setCopiedBlock] = useState<number | null>(null);
   const [logging, setLogging] = useState(false);
   const [searchingCompetitors, setSearchingCompetitors] = useState(false);
@@ -192,6 +201,49 @@ export default function WhatsAppComposerModal({
   // os campos extras só aparecem no formulário quando o modelo selecionado
   // os usa, mas o resultado da busca em si (lista de concorrentes, perfil do
   // lead no Google) é útil independentemente do modelo escolhido.
+  function applyAgendaSelection(selectedIso: string[], slots: Array<{ iso: string; label: string }>) {
+    // `agendaSelected` guarda a ordem dos toques (o mais antigo sai quando
+    // entra um terceiro); só o texto da mensagem sai em ordem de horário.
+    setAgendaSelected(selectedIso);
+    const chosen = slots
+      .filter((s) => selectedIso.includes(s.iso))
+      .sort((a, b) => Date.parse(a.iso) - Date.parse(b.iso));
+    handleExtraChange("horarios", joinInvite(chosen));
+  }
+
+  async function handleSuggestAgenda() {
+    setAgendaLoading(true);
+    setAgendaError(null);
+    try {
+      const res = await fetch("/api/agenda/horarios", { cache: "no-store" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || "não consegui buscar os horários");
+      const slots = (data.slots ?? []) as Array<{ iso: string; label: string }>;
+      const suggested = (data.suggested ?? []) as Array<{ iso: string; label: string }>;
+      setAgendaSlots(slots);
+      setAgendaWarnings((data.warnings ?? []) as string[]);
+      if (suggested.length === 0) {
+        setAgendaError("Não há horário livre nos próximos dias dentro do expediente configurado.");
+        return;
+      }
+      applyAgendaSelection(
+        suggested.map((s) => s.iso),
+        slots
+      );
+    } catch (err) {
+      setAgendaError(err instanceof Error ? err.message : "erro ao buscar os horários");
+    } finally {
+      setAgendaLoading(false);
+    }
+  }
+
+  function toggleAgendaSlot(iso: string) {
+    const next = agendaSelected.includes(iso)
+      ? agendaSelected.filter((i) => i !== iso)
+      : [...agendaSelected, iso].slice(-2); // no máximo dois: o mais antigo sai
+    applyAgendaSelection(next, agendaSlots);
+  }
+
   async function handleSearchCompetitors() {
     setSearchingCompetitors(true);
     setCompetitorSearchError(null);
@@ -602,9 +654,55 @@ export default function WhatsAppComposerModal({
                 type="text"
                 value={extraValues[key] ?? ""}
                 onChange={(e) => handleExtraChange(key, e.target.value)}
-                placeholder="ex.: 150"
+                placeholder={key === "horarios" ? "ex.: hoje às 15h30 ou amanhã às 10h" : "ex.: 150"}
                 className="w-full rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
               />
+              {key === "horarios" && (
+                <span className="mt-1.5 block space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={handleSuggestAgenda}
+                    disabled={agendaLoading}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium normal-case tracking-normal text-neutral-700 hover:bg-neutral-100 disabled:opacity-50"
+                  >
+                    {agendaLoading ? "Olhando a agenda..." : "Sugerir da agenda"}
+                  </button>
+                  {agendaError && (
+                    <span className="block text-[11px] normal-case tracking-normal text-amber-700">{agendaError}</span>
+                  )}
+                  {agendaSlots.length > 0 && (
+                    <span className="block">
+                      <span className="mb-1 block text-[11px] normal-case tracking-normal text-neutral-500">
+                        Marcados: os dois do convite. Toque para trocar (no máximo dois).
+                      </span>
+                      <span className="flex flex-wrap gap-1">
+                        {agendaSlots.map((s) => {
+                          const on = agendaSelected.includes(s.iso);
+                          return (
+                            <button
+                              key={s.iso}
+                              type="button"
+                              onClick={() => toggleAgendaSlot(s.iso)}
+                              className={`rounded-full border px-2 py-0.5 text-[11px] normal-case tracking-normal ${
+                                on
+                                  ? "border-neutral-900 bg-neutral-900 text-white"
+                                  : "border-neutral-300 bg-white text-neutral-600 hover:bg-neutral-100"
+                              }`}
+                            >
+                              {s.label}
+                            </button>
+                          );
+                        })}
+                      </span>
+                    </span>
+                  )}
+                  {agendaWarnings.map((w, i) => (
+                    <span key={i} className="block text-[11px] normal-case tracking-normal text-sky-700">
+                      {w}
+                    </span>
+                  ))}
+                </span>
+              )}
             </label>
           ))}
         </div>
