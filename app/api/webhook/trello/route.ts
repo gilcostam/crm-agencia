@@ -34,6 +34,11 @@ const LIST_NAME_TO_STATUS: Record<string, string> = {
   "primeiro contato": "primeiro_contato",
   "segundo contato": "segundo_contato",
   "terceiro contato": "terceiro_contato",
+  "quarto contato": "quarto_contato",
+  "quinto contato": "quinto_contato",
+  "sexto contato": "sexto_contato",
+  "sétimo contato": "setimo_contato",
+  "setimo contato": "setimo_contato",
   "reunião marcada": "reuniao_marcada",
   "reuniao marcada": "reuniao_marcada",
   "no show": "no_show",
@@ -171,7 +176,7 @@ export async function POST(request: NextRequest) {
 
   const listName = await fetchListName(card.idList);
   const normalizedList = listName.trim().toLowerCase();
-  const status = LIST_NAME_TO_STATUS[normalizedList] ?? "novo_lead";
+  const mappedStatus = LIST_NAME_TO_STATUS[normalizedList];
 
   const descFields = parseDescFields(card.desc ?? "");
 
@@ -210,6 +215,13 @@ export async function POST(request: NextRequest) {
     .select("id, status, category")
     .eq("external_key", externalKey)
     .maybeSingle();
+
+  // Lista que o CRM não conhece (renomeada, nova) NUNCA devolve um lead que já
+  // existe para "Novo Lead": ele mantém o status que tem. Só um card novo,
+  // numa lista desconhecida, entra como "novo_lead". Antes, as listas de
+  // Quarto a Sétimo Contato faltavam neste mapa e cada evento do Trello
+  // mandava o lead de volta para "Novo Lead" (752 vezes entre 28/08 e 16/12).
+  const status = mappedStatus ?? existing?.status ?? "novo_lead";
 
   // E-mail e Instagram só entram na linha quando o card traz o dado: o update
   // abaixo grava a linha inteira, e um card sem esses campos não pode apagar
