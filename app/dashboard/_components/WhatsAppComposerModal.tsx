@@ -6,6 +6,7 @@ import { sanitizePhone } from "@/lib/phone";
 import { sanitizeInternationalPhone } from "@/lib/international-phone";
 import type { OutreachChannel } from "@/lib/outreach-templates";
 import OutreachModal from "./OutreachModal";
+import AgendaSemana from "./AgendaSemana";
 import { joinInvite } from "@/lib/agenda-format";
 import {
   EDITABLE_EXTRA_KEYS,
@@ -235,13 +236,6 @@ export default function WhatsAppComposerModal({
     } finally {
       setAgendaLoading(false);
     }
-  }
-
-  function toggleAgendaSlot(iso: string) {
-    const next = agendaSelected.includes(iso)
-      ? agendaSelected.filter((i) => i !== iso)
-      : [...agendaSelected, iso].slice(-2); // no máximo dois: o mais antigo sai
-    applyAgendaSelection(next, agendaSlots);
   }
 
   async function handleSearchCompetitors() {
@@ -617,6 +611,33 @@ export default function WhatsAppComposerModal({
           </button>
         </div>
 
+        {/* Agenda da semana: fica à vista durante a conversa. Com o modelo
+            "Convite para a reunião" aberto, tocar em dois horários monta o
+            convite; com outro modelo, só mostra. Fora do internacional: os
+            horários são de Brasília (ver lib/agenda.ts). */}
+        {channel !== "internacional" && (
+          <AgendaSemana
+            selected={agendaSelected}
+            hint={
+              extraKeysForTemplate.includes("horarios")
+                ? "Toque em até dois horários para montar o convite."
+                : "Horários livres para responder ao lead. Para o convite pronto, use o modelo \"Convite para a reunião\"."
+            }
+            onPick={
+              extraKeysForTemplate.includes("horarios")
+                ? (slot, dias) => {
+                    const todos = dias.flatMap((d) => d.slots.map((x) => ({ iso: x.iso, label: x.label })));
+                    setAgendaSlots(todos);
+                    const next = agendaSelected.includes(slot.iso)
+                      ? agendaSelected.filter((i) => i !== slot.iso)
+                      : [...agendaSelected, slot.iso].slice(-2);
+                    applyAgendaSelection(next, todos);
+                  }
+                : undefined
+            }
+          />
+        )}
+
         <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
           <label className="block">
             <span className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-neutral-500">
@@ -670,30 +691,9 @@ export default function WhatsAppComposerModal({
                   {agendaError && (
                     <span className="block text-[11px] normal-case tracking-normal text-amber-700">{agendaError}</span>
                   )}
-                  {agendaSlots.length > 0 && (
-                    <span className="block">
-                      <span className="mb-1 block text-[11px] normal-case tracking-normal text-neutral-500">
-                        Marcados: os dois do convite. Toque para trocar (no máximo dois).
-                      </span>
-                      <span className="flex flex-wrap gap-1">
-                        {agendaSlots.map((s) => {
-                          const on = agendaSelected.includes(s.iso);
-                          return (
-                            <button
-                              key={s.iso}
-                              type="button"
-                              onClick={() => toggleAgendaSlot(s.iso)}
-                              className={`rounded-full border px-2 py-0.5 text-[11px] normal-case tracking-normal ${
-                                on
-                                  ? "border-neutral-900 bg-neutral-900 text-white"
-                                  : "border-neutral-300 bg-white text-neutral-600 hover:bg-neutral-100"
-                              }`}
-                            >
-                              {s.label}
-                            </button>
-                          );
-                        })}
-                      </span>
+                  {agendaSelected.length > 0 && (
+                    <span className="block text-[11px] normal-case tracking-normal text-neutral-500">
+                      Os horários marcados estão na Agenda da semana, no topo. Toque lá para trocar (no máximo dois).
                     </span>
                   )}
                   {agendaWarnings.map((w, i) => (

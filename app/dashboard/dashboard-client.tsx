@@ -23,6 +23,7 @@ import { sanitizePhone } from "@/lib/phone";
 import { sanitizeInternationalPhone } from "@/lib/international-phone";
 import { defaultTemplateIdForStatus, getTemplate, whatsappChannelForSource } from "@/lib/whatsapp-templates";
 import WhatsAppComposerModal from "./_components/WhatsAppComposerModal";
+import AgendaSemana from "./_components/AgendaSemana";
 import InstagramComposerModal from "./_components/InstagramComposerModal";
 
 /** STATUS_ORDER sem "finalizado": usado só nas colunas do Kanban (ver
@@ -643,6 +644,10 @@ function LeadDetailModal({
           <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-neutral-500">
             Reunião agendada
           </label>
+          <AgendaSemana
+            hint="Toque em um horário livre para preencher a data e a hora, depois clique em Salvar."
+            onPick={(slot) => setMeetingValue(toDatetimeLocalValue(slot.iso))}
+          />
           <div className="flex flex-wrap gap-2">
             <input
               type="datetime-local"

@@ -3,6 +3,7 @@ import { hasValidSession } from "@/lib/auth";
 import { createServiceClient } from "@/lib/supabase/server";
 import {
   BusyInterval,
+  buildWeek,
   computeFreeSlots,
   fetchGoogleBusy,
   getAgendaConfig,
@@ -87,6 +88,7 @@ export async function GET() {
     slots: options.map((s) => ({ iso: s.iso, label: s.label })),
     suggested: suggested.map((s) => ({ iso: s.iso, label: s.label })),
     invite: joinInvite(suggested),
+    semana: buildWeek(slots, now),
     sources: { crm: crmCount, google: googleUsed },
     warnings,
   });

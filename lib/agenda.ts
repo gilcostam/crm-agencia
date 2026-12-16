@@ -176,6 +176,51 @@ export function computeFreeSlots(opts: {
   return slots;
 }
 
+export interface AgendaDia {
+  /** Chave do dia local (AAAA-MM-DD). */
+  dayKey: string;
+  /** "Hoje · ter 16/12", "Amanhã · qua 17/12", "qui 18/12". */
+  titulo: string;
+  /** Horários livres do dia, do mais cedo para o mais tarde. */
+  slots: Array<{ iso: string; hora: string; label: string }>;
+}
+
+const WEEKDAYS_SHORT = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+
+/** Os próximos `dias` dias úteis, cada um com seus horários livres (e a lista
+ * vazia quando o dia está cheio ou já passou do expediente). É o que o painel
+ * "Agenda da semana" mostra: ela precisa ver o dia inteiro, e não só os dois
+ * horários do convite. */
+export function buildWeek(slots: AgendaSlot[], now: number, dias = 5): AgendaDia[] {
+  const byDay = new Map<string, AgendaSlot[]>();
+  for (const slot of slots) {
+    const list = byDay.get(slot.dayKey) ?? [];
+    list.push(slot);
+    byDay.set(slot.dayKey, list);
+  }
+  const today = dayKeyOf(now);
+  const tomorrow = dayKeyOf(now + 24 * 60 * MIN);
+  const base = localParts(now);
+  const out: AgendaDia[] = [];
+  for (let offset = 0; out.length < dias && offset <= 14; offset++) {
+    const dayEpoch = localToEpoch(base.year, base.month, base.day + offset, 12);
+    const p = localParts(dayEpoch);
+    if (p.weekday === 0 || p.weekday === 6) continue;
+    const key = dayKeyOf(dayEpoch);
+    const data = `${WEEKDAYS_SHORT[p.weekday]} ${String(p.day).padStart(2, "0")}/${String(p.month + 1).padStart(2, "0")}`;
+    const titulo = key === today ? `Hoje · ${data}` : key === tomorrow ? `Amanhã · ${data}` : data;
+    out.push({
+      dayKey: key,
+      titulo,
+      slots: (byDay.get(key) ?? []).map((sl) => {
+        const lp = localParts(Date.parse(sl.iso));
+        return { iso: sl.iso, hora: formatClock(lp.hour, lp.minute), label: sl.label };
+      }),
+    });
+  }
+  return out;
+}
+
 /** Escolhe os dois horários do convite: o mais cedo possível (reunião logo
  * esquenta o lead) e um segundo em OUTRO dia, para ele ter uma alternativa de
  * verdade. Se só existir um dia livre, o segundo é pelo menos 3h depois. */
