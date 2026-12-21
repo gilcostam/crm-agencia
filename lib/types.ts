@@ -77,6 +77,8 @@ export interface Lead {
   raw_payload: unknown;
   notes: string | null;
   meeting_datetime: string | null;
+  /** O que aconteceu na reunião (interesse, retorno pedido, problema relatado). */
+  meeting_notes: string | null;
   /** Valor mensal estimado/negociado (recorrência SEO local + GEO). */
   monthly_value: number | null;
   /** Data do próximo follow-up planejado (yyyy-mm-dd). */

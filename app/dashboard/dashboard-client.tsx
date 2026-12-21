@@ -24,6 +24,7 @@ import { sanitizeInternationalPhone } from "@/lib/international-phone";
 import { defaultTemplateIdForStatus, getTemplate, whatsappChannelForSource } from "@/lib/whatsapp-templates";
 import WhatsAppComposerModal from "./_components/WhatsAppComposerModal";
 import AgendaSemana from "./_components/AgendaSemana";
+import AnotacaoReuniao from "./_components/AnotacaoReuniao";
 import CategoriaEditavel from "./_components/CategoriaEditavel";
 import InstagramComposerModal from "./_components/InstagramComposerModal";
 
@@ -321,6 +322,7 @@ interface LeadDetailModalProps {
   onSaveMonthlyValue: (id: string, value: number | null) => Promise<void>;
   onSaveNextFollowup: (id: string, date: string | null) => Promise<void>;
   onCategoryChange: (id: string, category: string) => void;
+  onMeetingNotesChange: (id: string, notes: string) => void;
   onOpenComposer: (id: string) => void;
   onOpenInstagramComposer: (id: string) => void;
   onSendToProspecting?: (id: string) => void;
@@ -345,6 +347,7 @@ function LeadDetailModal({
   onSaveMonthlyValue,
   onSaveNextFollowup,
   onCategoryChange,
+  onMeetingNotesChange,
   onOpenComposer,
   onOpenInstagramComposer,
   onSendToProspecting,
@@ -694,6 +697,14 @@ function LeadDetailModal({
               </button>
             )}
           </div>
+        </div>
+
+        <div className="mt-4">
+          <AnotacaoReuniao
+            leadId={lead.id}
+            value={lead.meeting_notes}
+            onSaved={(notes) => onMeetingNotesChange(lead.id, notes)}
+          />
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1278,6 +1289,7 @@ export default function DashboardClient({
     skippedNoPhone: number;
     mergedCount: number;
     imported: number;
+    alreadyExisted?: number;
   } | null>(null);
   const tngFileInputRef = useRef<HTMLInputElement>(null);
   const [showInstagramImportModal, setShowInstagramImportModal] = useState(false);
@@ -1288,6 +1300,7 @@ export default function DashboardClient({
     skippedInvalid: number;
     mergedCount: number;
     imported: number;
+    alreadyExisted?: number;
   } | null>(null);
   const instagramSheetFileInputRef = useRef<HTMLInputElement>(null);
   const [importingInstagramSheet, setImportingInstagramSheet] = useState(false);
@@ -1297,6 +1310,7 @@ export default function DashboardClient({
     skippedInvalid: number;
     mergedCount: number;
     imported: number;
+    alreadyExisted?: number;
   } | null>(null);
   const internationalSheetFileInputRef = useRef<HTMLInputElement>(null);
   const [importingInternationalSheet, setImportingInternationalSheet] = useState(false);
@@ -1306,6 +1320,7 @@ export default function DashboardClient({
     skippedInvalid: number;
     mergedCount: number;
     imported: number;
+    alreadyExisted?: number;
   } | null>(null);
   // Controla quais lembretes já notificamos nesta sessão, pra não repetir
   // a cada ciclo de polling (4s) enquanto a aba fica aberta. Pré-populado
@@ -1690,6 +1705,12 @@ export default function DashboardClient({
       body: JSON.stringify({ notes }),
     });
     refresh();
+  }
+
+  /** A gravação já foi feita pelo campo de anotação (PATCH); aqui só atualiza
+   * a tela. */
+  function changeMeetingNotes(id: string, notes: string) {
+    setLeads((prev) => prev.map((l) => (l.id === id ? { ...l, meeting_notes: notes || null } : l)));
   }
 
   async function saveMeeting(id: string, meetingIso: string | null) {
@@ -2082,6 +2103,14 @@ export default function DashboardClient({
             ➜ Próxima msg: {nextMessage}
           </p>
         )}
+        {lead.meeting_notes && (
+          <p
+            className="mt-1 line-clamp-2 whitespace-pre-line rounded bg-amber-50 px-1.5 py-1 text-[10px] leading-snug text-amber-900"
+            title={lead.meeting_notes}
+          >
+            📝 {lead.meeting_notes}
+          </p>
+        )}
         {lead.status === "novo_lead" && !lead.category && lead.city && (
           <div className="mt-1.5 border-t border-neutral-200 pt-1.5" onClick={(e) => e.stopPropagation()}>
             <p className="text-[10px] text-neutral-500">Sem categoria. Digite para buscar concorrentes:</p>
@@ -2374,7 +2403,10 @@ export default function DashboardClient({
                 : tngImportResult && (
                     <>
                       ✅ CSV importado: <strong>{tngImportResult.imported}</strong> leads
-                      criados/atualizados de {tngImportResult.totalRows} linhas
+                      novos de {tngImportResult.totalRows} linhas
+                      {(tngImportResult.alreadyExisted ?? 0) > 0
+                        ? ` (${tngImportResult.alreadyExisted} já existiam e ficaram como estão)`
+                        : ""}
                       {tngImportResult.skippedNoPhone > 0
                         ? ` (${tngImportResult.skippedNoPhone} sem telefone, puladas)`
                         : ""}
@@ -2416,7 +2448,10 @@ export default function DashboardClient({
                 : instagramImportResult && (
                     <>
                       ✅ Instagram importado: <strong>{instagramImportResult.imported}</strong>{" "}
-                      leads criados/atualizados de {instagramImportResult.totalLines} linhas
+                      leads novos de {instagramImportResult.totalLines} linhas
+                      {(instagramImportResult.alreadyExisted ?? 0) > 0
+                        ? ` (${instagramImportResult.alreadyExisted} já existiam e ficaram como estão)`
+                        : ""}
                       {instagramImportResult.skippedInvalid > 0
                         ? ` (${instagramImportResult.skippedInvalid} inválidas, puladas)`
                         : ""}
@@ -2459,7 +2494,10 @@ export default function DashboardClient({
                     <>
                       ✅ Planilha do Instagram importada:{" "}
                       <strong>{instagramSheetImportResult.imported}</strong> leads
-                      criados/atualizados de {instagramSheetImportResult.totalRows} linhas
+                      novos de {instagramSheetImportResult.totalRows} linhas
+                      {(instagramSheetImportResult.alreadyExisted ?? 0) > 0
+                        ? ` (${instagramSheetImportResult.alreadyExisted} já existiam e ficaram como estão)`
+                        : ""}
                       {instagramSheetImportResult.skippedInvalid > 0
                         ? ` (${instagramSheetImportResult.skippedInvalid} inválidas, puladas)`
                         : ""}
@@ -2501,7 +2539,10 @@ export default function DashboardClient({
                 : internationalSheetImportResult && (
                     <>
                       ✅ Planilha importada: <strong>{internationalSheetImportResult.imported}</strong> leads
-                      criados/atualizados de {internationalSheetImportResult.totalRows} linhas
+                      novos de {internationalSheetImportResult.totalRows} linhas
+                      {(internationalSheetImportResult.alreadyExisted ?? 0) > 0
+                        ? ` (${internationalSheetImportResult.alreadyExisted} já existiam e ficaram como estão)`
+                        : ""}
                       {internationalSheetImportResult.skippedInvalid > 0
                         ? ` (${internationalSheetImportResult.skippedInvalid} inválidas, puladas)`
                         : ""}
@@ -2856,6 +2897,7 @@ export default function DashboardClient({
           onSaveMonthlyValue={saveMonthlyValue}
           onSaveNextFollowup={saveNextFollowup}
           onCategoryChange={changeCategory}
+          onMeetingNotesChange={changeMeetingNotes}
           onOpenComposer={setComposerLeadId}
           onOpenInstagramComposer={setInstagramComposerLeadId}
           onSendToProspecting={enableSendToProspecting ? sendToProspecting : undefined}
@@ -2867,6 +2909,7 @@ export default function DashboardClient({
           lead={composerLead}
           onClose={() => setComposerLeadId(null)}
           onCategoryChange={changeCategory}
+          onMeetingNotesChange={changeMeetingNotes}
         />
       )}
 

@@ -251,6 +251,7 @@ export default function FilaClient({
           onClose={() => setComposerLeadId(null)}
           onLogged={() => router.refresh()}
           onCategoryChange={() => router.refresh()}
+          onMeetingNotesChange={() => router.refresh()}
         />
       )}
     </div>

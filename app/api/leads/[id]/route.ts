@@ -59,6 +59,7 @@ export async function PATCH(
     status,
     notes,
     meeting_datetime,
+    meeting_notes,
     monthly_value,
     next_followup,
     city,
@@ -73,6 +74,7 @@ export async function PATCH(
     status?: string;
     notes?: string;
     meeting_datetime?: string | null;
+    meeting_notes?: string | null;
     monthly_value?: number | null;
     next_followup?: string | null;
     city?: string | null;
@@ -91,6 +93,7 @@ export async function PATCH(
     status?: string;
     notes?: string;
     meeting_datetime?: string | null;
+    meeting_notes?: string | null;
     monthly_value?: number | null;
     next_followup?: string | null;
     city?: string | null;
@@ -118,6 +121,20 @@ export async function PATCH(
 
   if (notes !== undefined) {
     update.notes = notes;
+  }
+
+  if (meeting_notes !== undefined) {
+    if (meeting_notes !== null && typeof meeting_notes !== "string") {
+      return NextResponse.json({ error: "meeting_notes inválido" }, { status: 400 });
+    }
+    const trimmed = (meeting_notes ?? "").trim();
+    if (trimmed.length > 4000) {
+      return NextResponse.json(
+        { error: "A anotação da reunião passa de 4000 caracteres." },
+        { status: 400 }
+      );
+    }
+    update.meeting_notes = trimmed || null;
   }
 
   if (meeting_datetime !== undefined) {
@@ -190,6 +207,14 @@ export async function PATCH(
     )
     .eq("id", id)
     .single();
+
+  // Anotação da reunião antes da mudança, só para o histórico registrar quando
+  // ela mudou de verdade (consulta à parte, e só quando o pedido mexe nela).
+  let beforeMeetingNotes: string | null = null;
+  if (meeting_notes !== undefined) {
+    const { data: mn } = await supabase.from("leads").select("meeting_notes").eq("id", id).single();
+    beforeMeetingNotes = (mn as { meeting_notes?: string | null } | null)?.meeting_notes ?? null;
+  }
 
   /* Travessa: dar um lead como perdido sem nunca ter falado com ele.
    *
@@ -390,6 +415,16 @@ export async function PATCH(
         lead_id: id,
         type: "note",
         message: notes ? "Observações atualizadas" : "Observações removidas",
+      });
+    }
+
+    if (meeting_notes !== undefined && (beforeMeetingNotes ?? "") !== (update.meeting_notes ?? "")) {
+      events.push({
+        lead_id: id,
+        type: "note",
+        message: update.meeting_notes
+          ? `Anotação da reunião: ${update.meeting_notes.length > 300 ? `${update.meeting_notes.slice(0, 300)}...` : update.meeting_notes}`
+          : "Anotação da reunião removida",
       });
     }
 

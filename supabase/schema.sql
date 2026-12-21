@@ -300,6 +300,13 @@ alter table public.leads
 alter table public.leads
   add column if not exists instagram text;
 
+-- Anotações da reunião com o lead: interesse, pedido de retorno mais tarde,
+-- problema relatado, próximo passo combinado. Separado de `notes` (as
+-- observações gerais), que também recebe registros automáticos do CRM. Editado
+-- na ficha do lead e na janela de conversa (AnotacaoReuniao.tsx).
+alter table public.leads
+  add column if not exists meeting_notes text;
+
 -- Cadência de 8 contatos (prospecção fria/lead que ainda não respondeu):
 -- adiciona "quarto_contato" a "setimo_contato" entre o terceiro contato e a
 -- reunião marcada, cada um com um ângulo de persuasão diferente (autoridade,

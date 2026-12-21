@@ -52,7 +52,10 @@ export async function POST(request: NextRequest) {
   const supabase = createServiceClient();
   const { data, error } = await supabase
     .from("leads")
-    .upsert(rows, { onConflict: "external_key" })
+    // ignoreDuplicates: quem já existe fica EXATAMENTE como está (status,
+    // categoria, notas, reunião). Sem isso o upsert regravava a linha inteira e
+    // devolvia o lead a "Novo Lead", apagando o que foi feito no CRM.
+    .upsert(rows, { onConflict: "external_key", ignoreDuplicates: true })
     .select("id");
 
   if (error) {
@@ -64,5 +67,7 @@ export async function POST(request: NextRequest) {
     skippedNoPhone,
     mergedCount,
     imported: data?.length ?? rows.length,
+    // Linhas cujo lead já existia: não foram tocadas.
+    alreadyExisted: Math.max(0, rows.length - (data?.length ?? rows.length)),
   });
 }

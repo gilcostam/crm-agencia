@@ -7,6 +7,7 @@ import { sanitizeInternationalPhone } from "@/lib/international-phone";
 import type { OutreachChannel } from "@/lib/outreach-templates";
 import OutreachModal from "./OutreachModal";
 import AgendaSemana from "./AgendaSemana";
+import AnotacaoReuniao from "./AnotacaoReuniao";
 import CategoriaEditavel from "./CategoriaEditavel";
 import { joinInvite } from "@/lib/agenda-format";
 import {
@@ -88,12 +89,15 @@ export default function WhatsAppComposerModal({
   onClose,
   onLogged,
   onCategoryChange,
+  onMeetingNotesChange,
 }: {
   lead: Lead;
   onClose: () => void;
   onLogged?: () => void;
   /** Avisa a tela de fora que a categoria do lead foi corrigida aqui. */
   onCategoryChange?: (id: string, category: string) => void;
+  /** Avisa a tela de fora que a anotação da reunião foi salva aqui. */
+  onMeetingNotesChange?: (id: string, notes: string) => void;
 }) {
   // A categoria pode ser corrigida aqui dentro (campo ao lado da busca de
   // concorrentes). `lead` já vem com ela atualizada, para a mensagem e a busca
@@ -622,6 +626,16 @@ export default function WhatsAppComposerModal({
             ✕
           </button>
         </div>
+
+        {/* O que ficou combinado na reunião (interesse, retorno pedido, problema
+            relatado): à vista durante a conversa com o lead, acima da agenda (que é alta e
+            empurraria esta caixa para fora da tela). */}
+        <AnotacaoReuniao
+          compact
+          leadId={lead.id}
+          value={lead.meeting_notes}
+          onSaved={(notes) => onMeetingNotesChange?.(lead.id, notes)}
+        />
 
         {/* Agenda da semana: fica à vista durante a conversa. Com o modelo
             "Convite para a reunião" aberto, tocar em dois horários monta o
