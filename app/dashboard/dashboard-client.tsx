@@ -24,6 +24,7 @@ import { sanitizeInternationalPhone } from "@/lib/international-phone";
 import { defaultTemplateIdForStatus, getTemplate, whatsappChannelForSource } from "@/lib/whatsapp-templates";
 import WhatsAppComposerModal from "./_components/WhatsAppComposerModal";
 import AgendaSemana from "./_components/AgendaSemana";
+import CategoriaEditavel from "./_components/CategoriaEditavel";
 import InstagramComposerModal from "./_components/InstagramComposerModal";
 
 /** STATUS_ORDER sem "finalizado": usado só nas colunas do Kanban (ver
@@ -319,6 +320,7 @@ interface LeadDetailModalProps {
   onSaveMeeting: (id: string, meetingIso: string | null) => Promise<void>;
   onSaveMonthlyValue: (id: string, value: number | null) => Promise<void>;
   onSaveNextFollowup: (id: string, date: string | null) => Promise<void>;
+  onCategoryChange: (id: string, category: string) => void;
   onOpenComposer: (id: string) => void;
   onOpenInstagramComposer: (id: string) => void;
   onSendToProspecting?: (id: string) => void;
@@ -342,6 +344,7 @@ function LeadDetailModal({
   onSaveMeeting,
   onSaveMonthlyValue,
   onSaveNextFollowup,
+  onCategoryChange,
   onOpenComposer,
   onOpenInstagramComposer,
   onSendToProspecting,
@@ -586,7 +589,16 @@ function LeadDetailModal({
           <Field label="E-mail" value={lead.email} />
           <Field label="Instagram" value={lead.instagram ? `@${lead.instagram}` : null} />
           <Field label="Cidade" value={lead.city} />
-          <Field label="Categoria" value={lead.category} />
+          <div>
+            <dt className="text-[10px] uppercase tracking-wide text-neutral-400">Categoria</dt>
+            <dd>
+              <CategoriaEditavel
+                leadId={lead.id}
+                value={lead.category}
+                onSaved={(category) => onCategoryChange(lead.id, category)}
+              />
+            </dd>
+          </div>
           <Field label="Origem" value={lead.source} />
           <Field label="Recebido em" value={formatDate(lead.created_at)} />
           <Field label="Atualizado em" value={formatDate(lead.updated_at)} />
@@ -1702,6 +1714,19 @@ export default function DashboardClient({
       body: JSON.stringify({ monthly_value: value }),
     });
     refresh();
+  }
+
+  /** A gravação já foi feita pelo campo de categoria (PATCH); aqui só
+   * atualiza a tela e limpa o resultado antigo da busca de concorrentes, que
+   * era da categoria anterior. */
+  function changeCategory(id: string, category: string) {
+    setLeads((prev) => prev.map((l) => (l.id === id ? { ...l, category } : l)));
+    setCompetitorPanels((prev) => {
+      if (!prev[id]) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
   }
 
   async function saveNextFollowup(id: string, date: string | null) {
@@ -2830,6 +2855,7 @@ export default function DashboardClient({
           onSaveMeeting={saveMeeting}
           onSaveMonthlyValue={saveMonthlyValue}
           onSaveNextFollowup={saveNextFollowup}
+          onCategoryChange={changeCategory}
           onOpenComposer={setComposerLeadId}
           onOpenInstagramComposer={setInstagramComposerLeadId}
           onSendToProspecting={enableSendToProspecting ? sendToProspecting : undefined}
@@ -2837,7 +2863,11 @@ export default function DashboardClient({
       )}
 
       {composerLead && (
-        <WhatsAppComposerModal lead={composerLead} onClose={() => setComposerLeadId(null)} />
+        <WhatsAppComposerModal
+          lead={composerLead}
+          onClose={() => setComposerLeadId(null)}
+          onCategoryChange={changeCategory}
+        />
       )}
 
       {/* Confirmação de perda sem contato. Oferece as duas saídas de verdade:
@@ -2963,6 +2993,7 @@ export default function DashboardClient({
           lead={instagramComposerLead}
           channel={instagramComposerLead.source === "internacional" ? "internacional" : "instagram"}
           onClose={() => setInstagramComposerLeadId(null)}
+          onCategoryChange={changeCategory}
         />
       )}
 

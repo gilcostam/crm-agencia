@@ -7,6 +7,7 @@ import { sanitizeInternationalPhone } from "@/lib/international-phone";
 import type { OutreachChannel } from "@/lib/outreach-templates";
 import OutreachModal from "./OutreachModal";
 import AgendaSemana from "./AgendaSemana";
+import CategoriaEditavel from "./CategoriaEditavel";
 import { joinInvite } from "@/lib/agenda-format";
 import {
   EDITABLE_EXTRA_KEYS,
@@ -83,14 +84,25 @@ function reuniaoEhHoje(meetingDatetime: string | null): boolean {
 }
 
 export default function WhatsAppComposerModal({
-  lead,
+  lead: leadProp,
   onClose,
   onLogged,
+  onCategoryChange,
 }: {
   lead: Lead;
   onClose: () => void;
   onLogged?: () => void;
+  /** Avisa a tela de fora que a categoria do lead foi corrigida aqui. */
+  onCategoryChange?: (id: string, category: string) => void;
 }) {
+  // A categoria pode ser corrigida aqui dentro (campo ao lado da busca de
+  // concorrentes). `lead` já vem com ela atualizada, para a mensagem e a busca
+  // usarem o valor novo mesmo quando a tela de fora não recarrega o lead.
+  const [savedCategory, setSavedCategory] = useState<string | null>(null);
+  const lead = useMemo(
+    () => (savedCategory === null ? leadProp : { ...leadProp, category: savedCategory }),
+    [leadProp, savedCategory]
+  );
   // Leads com status "finalizado" usam o canal "remarketing" (3 modelos de
   // baixa pressão, ver lib/whatsapp-templates.ts), independente de qual era o
   // canal original (source) do lead — a página dedicada
@@ -708,6 +720,20 @@ export default function WhatsAppComposerModal({
         </div>
 
         <div className="mb-3 rounded-md border border-neutral-200 bg-neutral-50 p-2.5">
+          <span className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-neutral-500">
+            Categoria do lead
+          </span>
+          <div className="mb-2">
+            <CategoriaEditavel
+              leadId={lead.id}
+              value={lead.category}
+              onSaved={(category) => {
+                setSavedCategory(category);
+                onCategoryChange?.(lead.id, category);
+              }}
+              hint="A busca de concorrentes usa esta categoria. Corrija se o formulário veio errado ou vazio."
+            />
+          </div>
           <button
             type="button"
             onClick={handleSearchCompetitors}

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Lead } from "@/lib/types";
+import CategoriaEditavel from "./CategoriaEditavel";
 import { instagramDirectUrl, instagramProfileUrl } from "@/lib/instagram";
 import {
   EDITABLE_EXTRA_KEYS,
@@ -71,16 +72,25 @@ function formatCompetitorsForMessage(
  * inteiro só pra trocar o idioma dos modelos.
  */
 export default function InstagramComposerModal({
-  lead,
+  lead: leadProp,
   channel = "instagram",
   onClose,
   onLogged,
+  onCategoryChange,
 }: {
   lead: Lead;
   channel?: WhatsappChannel;
   onClose: () => void;
   onLogged?: () => void;
+  /** Avisa a tela de fora que a categoria do lead foi corrigida aqui. */
+  onCategoryChange?: (id: string, category: string) => void;
 }) {
+  // Ver o mesmo trecho em WhatsAppComposerModal.tsx.
+  const [savedCategory, setSavedCategory] = useState<string | null>(null);
+  const lead = useMemo(
+    () => (savedCategory === null ? leadProp : { ...leadProp, category: savedCategory }),
+    [leadProp, savedCategory]
+  );
   const handle = lead.instagram;
   const templatesForChannel = useMemo(() => getTemplatesForChannel(channel), [channel]);
 
@@ -442,6 +452,20 @@ export default function InstagramComposerModal({
         </div>
 
         <div className="mb-3 rounded-md border border-neutral-200 bg-neutral-50 p-2.5">
+          <span className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-neutral-500">
+            Categoria do lead
+          </span>
+          <div className="mb-2">
+            <CategoriaEditavel
+              leadId={lead.id}
+              value={lead.category}
+              onSaved={(category) => {
+                setSavedCategory(category);
+                onCategoryChange?.(lead.id, category);
+              }}
+              hint="A busca de concorrentes usa esta categoria. Corrija se veio errada ou vazia."
+            />
+          </div>
           <button
             type="button"
             onClick={handleSearchCompetitors}

@@ -234,17 +234,20 @@ export async function POST(request: NextRequest) {
     linkRaw.startsWith("@") || /instagram\.com/i.test(linkRaw) ? parseInstagramHandle(linkRaw) : null;
 
   // Categoria: o formulário antigo traz a especialidade; o novo não pergunta.
-  // Nesse caso tenta um palpite pelo nome da empresa/lead/Instagram, e nunca
-  // sobrescreve o que já está no lead (digitado à mão no CRM), porque o
-  // update abaixo grava a linha inteira a cada evento do card.
+  // Nesse caso tenta um palpite pelo nome da empresa/lead/Instagram.
+  //
+  // Uma categoria que já existe no lead NUNCA é regravada: o update abaixo
+  // grava a linha inteira a cada evento do card, e a categoria do formulário
+  // costuma vir errada ou genérica. Se ela é corrigida à mão no CRM, a correção
+  // tem que sobreviver aos próximos eventos do Trello.
   const specialty = descFields["specialty"]?.trim();
   const guessedCategory = specialty
     ? null
     : inferCategory(descFields["company"], descFields["name"] ?? card.name, linkRaw);
-  const categoryField: { category?: string | null } = specialty
-    ? { category: specialty }
-    : existing?.category
-      ? {}
+  const categoryField: { category?: string | null } = existing?.category
+    ? {}
+    : specialty
+      ? { category: specialty }
       : guessedCategory
         ? { category: guessedCategory }
         : existing
