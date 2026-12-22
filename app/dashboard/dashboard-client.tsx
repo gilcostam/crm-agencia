@@ -25,6 +25,7 @@ import { defaultTemplateIdForStatus, getTemplate, whatsappChannelForSource } fro
 import WhatsAppComposerModal from "./_components/WhatsAppComposerModal";
 import AgendaSemana from "./_components/AgendaSemana";
 import AnotacaoReuniao from "./_components/AnotacaoReuniao";
+import { RelatorioLead } from "./_components/RelatorioLead";
 import CategoriaEditavel from "./_components/CategoriaEditavel";
 import InstagramComposerModal from "./_components/InstagramComposerModal";
 
@@ -549,6 +550,7 @@ function LeadDetailModal({
           >
             Adicionar ao Google Agenda
           </a>
+          <RelatorioLead lead={lead} />
           <button
             type="button"
             disabled={sendingWhatsapp || !lead.phone}
